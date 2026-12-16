@@ -104,6 +104,8 @@ Search operators pass through to the engine: `site:` `-site:` `"exact phrase"` `
 
 Levels are stated honestly: ★ = full E2E in a real session; smoke = files installed and discovered; docs-level = vendor documentation only; community-level = unverified reports. Any agent that can run a shell can use the CLI layer regardless.
 
+**Triggering alongside other search tools.** When another search path is installed (built-in web search, an MCP search server), the agent picks one per request. Measured on ZCode with the anysearch MCP server present — 20 short fact-check requests, each in a fresh agent context, 2026-12: ds-search was chosen 11 times with v0.2.2, up from 4 with v0.2.1. The skill listing shows only the first 250 characters of a description, and v0.2.1's trigger phrases sat beyond that cut. The other requests went to anysearch or straight to an official API. Typing `/ds-search` in the prompt forces it (3 of 3 in the same setup; supported by ZCode and Claude Code).
+
 ## Cost
 
 DeepSeek bills ¥5 (~$0.75) per 1,000 **successful** Search/Fetch requests — failures, empty results and timeouts are not billed; `count` doesn't change the price. Local cache hits (24h TTL) cost nothing. Typical interactive usage costs a few cents per day.

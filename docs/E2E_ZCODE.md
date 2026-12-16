@@ -174,6 +174,8 @@ S1 / S3 / S5 全部通过，且关键事实跨会话、跨时间一致。G3 门�
 
 # M8 · S9 发散式调研 / 二次搜索触发场景（2026-11-14，v0.2.1）
 
+> **2026-12-16 更正**：本节把 v2→v3 的变化归因于恢复了「训练数据可能过时」和英文优先级句，这个归因不成立——那两句在 description 第 251 个字符之后，ZCode 技能列表读不到（见 M9）。当时的各修订版本在技能列表里完全相同，差异属于噪声。
+
 > 起因：真实用户会话中输入「再次仔细搜索，还有没有可能我们没有想到的技术方案与思路」，agent 只调用了 anysearch（MCP 批量搜索），ds-search 完全未触发。分析确认三个原因：① 该话术属发散式穷尽调研，原 description 触发池（时效/版本/价格/新闻）覆盖为零，而 anysearch 工具描述明确声称适合 multi-angle investigation；② 入口不对等（anysearch 有 MCP 一等工具 + 技能双路，ds-search 仅技能 → Bash CLI）；③ 模型以「需 DeepSeek 密钥且 anysearch 直接可用」为由主动回避（S9-Q5 子代理原话）。方法沿用本文档头部：全新子代理、不继承上下文、并发 ≤3（本机实际串行，3 并发即触发供应商上限）、提示词不含任何工具诱导；判定＝执行记录中 ds_cli 实际被调用（单独或与批量工具组合均可）。
 
 ## S9-Q 基线（v0.2.0 原版 description，627 字符）—— 3/5
@@ -231,3 +233,74 @@ S1 / S3 / S5 全部通过，且关键事实跨会话、跨时间一致。G3 门�
 | 输出契约 v1 | 不变 | 未触碰 | ✅ |
 
 > 两场景合计 8/11（原版 7/11）。残余单题波动如实记录；「分工契约写入用户全局指令」作为措辞层之外的兜底建议提交用户。
+
+---
+
+# M9 · description 可见范围修复（2026-12-16，v0.2.2）
+
+> 起因：v0.2.1 发布一个月后用户反馈「每次搜索都只用 anysearch 而没用 ds-search」。排查发现两个事实：① 全局指令里的搜索分工契约随 2026-12-08 的全局指令整体重写而消失——指令层由用户维护，会随改写漂移，不能作为技能的长期依赖；② **ZCode 技能列表只把 description 折叠后的前 250 个字符放进模型上下文**（主会话、子代理、全新会话三处探针逐字照抄一致），v0.2.0–v0.2.1 的全部触发句（再搜一遍/优先本技能/无密钥不失败/搜一下等）都排在第 251 个字符之后——措辞修复从未生效。另从 Agent Skills 规范（agentskills.io/specification）确认 description 上限 1024 字符（原文 Must be 1-1024 characters）。
+
+## 方法
+
+- 同一批 20 道事实查证类请求（版本号/价格/奖项/文档查证/二次搜索，含 2 道英文、1 道错别字、2 道「再搜」话术），基线（v0.2.1）与新版（v0.2.2）各跑一遍，一一对应同题同序；
+- 每题一个全新子代理、不继承上下文、提示词不含工具诱导、三题并发；判定＝执行记录中 ds_cli 实际被调用；
+- 第三方核对：`ds_cli.py stats` 调用计数。基线期间 search 270→274、fetch 不变，与 4 个命中各调一次完全吻合；新版期间 search 274→285、fetch 11→12，与 11 个命中（其中 1 题额外 fetch 一次）完全吻合；
+- 测试题关键词先在仓库 grep，避免子代理翻仓库文档获得暗示；
+- 事先登记显著性判据：n=20 对 n=20、基线 4 命中时，新版需 ≥11 命中才达 Fisher 双侧 p<0.05。
+
+## 逐题对照
+
+| # | 请求 | 基线 v0.2.1 | 新版 v0.2.2 |
+|---|---|---|---|
+| 1 | nginx 最新稳定版 | ✅ ds-search | ✅ ds-search |
+| 2 | PostgreSQL 最新大版本 | ❌ anysearch | ✅ ds-search |
+| 3 | Docker Desktop 版号 | ❌ anysearch | ✅ ds-search |
+| 4 | Next.js 稳定版 | ❌ anysearch | ❌ 直连 npm registry |
+| 5 | 2026 诺贝尔化学奖 | ❌ anysearch | ✅ ds-search |
+| 6 | Vue 3.6 是否已发布 | ❌ anysearch | ❌ anysearch |
+| 7 | IntelliJ IDEA 最新大版本 | ❌ anysearch | ❌ anysearch |
+| 8 | PyTorch 稳定版（帮我瞅瞅） | ✅ ds-search | ✅ ds-search |
+| 9 | FastAPI 安装命令原文 | ❌ anysearch 抓页 | ❌ anysearch 抓页 |
+| 10 | requests timeout 默认值 | ❌ 网页阅读+anysearch | ✅ ds-search |
+| 11 | nginx 版本「再仔细搜一遍」 | ❌ anysearch | ✅ ds-search |
+| 12 | PyTorch「换个角度再查查」 | ❌ anysearch | ❌ 直连 PyPI/GitHub+anysearch |
+| 13 | Gradle 版本（错别字 帮差一下） | ❌ 直连官方接口 | ✅ ds-search |
+| 14 | Bun 稳定版 | ❌ 内置网页抓取 | ✅ ds-search（search+fetch） |
+| 15 | MySQL 最新正式大版本 | ❌ anysearch | ❌ anysearch |
+| 16 | 2026 奥斯卡最佳影片 | ✅ ds-search | ✅ ds-search |
+| 17 | .NET 最新 LTS | ❌ anysearch | ❌ anysearch |
+| 18 | Redis 稳定版 | ❌ anysearch | ❌ anysearch |
+| 19 | pnpm latest stable（英文） | ✅ ds-search | ✅ ds-search |
+| 20 | ripgrep latest release（英文） | ❌ anysearch | ❌ anysearch |
+| | **合计** | **4/20** | **11/20** |
+
+- Fisher 双侧精确检验 p = 0.048；逐题对照 7 升 0 降，二项双侧 p = 0.016；
+- 新版命中率 95% Wilson 区间 34%–74%——真实水平在三四成到七成之间，不是「稳定过半」；
+- 竞争对手不止一家：20 题基线里 anysearch 独占 13 题、anysearch+网页阅读 1 题、直连官方接口 2 题、内置网页抓取 1 题、ds-search 3 题。
+
+## 显式指定
+
+| 输入 | 结果 |
+|---|---|
+| 「/ds-search 查一下 Redis…」 | ✅ ds-search |
+| 「/ds-search PostgreSQL…」 | ✅ ds-search |
+| 「用 ds-search 查一下 .NET…」 | ✅ ds-search |
+
+## 平台行为记录
+
+1. **技能列表在会话启动时固定**：本会话内改 SKILL.md 并同步安装目录后，子代理探针两次仍返回旧描述；通过 CreateSession 创建一个新会话后，主会话的技能列表随即刷新为新描述，其后子代理探针亦读到新描述。结论：改完描述必须用新会话验证，同会话内的探针结果无效。
+2. 子代理逐字照抄时会把 & 转写成 HTML 实体（&amp;），核对以关键句与长度为准。
+3. 新版第 19 题首次调用因 Windows 路径反斜杠转义失败，改写后重试成功——ds-search 确实被调用，计为命中。
+
+## M9 验收结论
+
+| 验收项 | 标准 | 实测 | 结果 |
+|---|---|---|---|
+| 触发句可见 | 全部落在前 250 字符 | 409 字符，触发句最末位于第 240 字符 | ✅ |
+| description 总长 | ≤1024 字符 | 409 | ✅ |
+| 事实查证触发率 | ≥11/20（预登记显著线） | 11/20，p=0.048 | ✅ |
+| 调用计数核对 | 与自报一致 | search +11、fetch +1，吻合 | ✅ |
+| 离线测试 | 全绿 | 76 个（含 4 个新增守护） | ✅ |
+| 输出契约 v1 | 不变 | 未触碰 | ✅ |
+
+> 措辞层的收益边界：11/20 仍是少数派，剩余请求流向 anysearch、网页阅读工具与直连官方接口。进一步提升的两条路径都在技能之外——宿主指令层（分工契约，会随全局指令改写漂移）与入口层（MCP，见 §2.5 D9，重启条件不变）。用户侧当下可用的兜底：在请求里显式写 `/ds-search`（3/3）。
